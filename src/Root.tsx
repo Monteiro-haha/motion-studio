@@ -1,0 +1,72 @@
+import { Composition, Folder } from "remotion";
+import {
+  DEFAULT_DEMO_PROPS,
+  MOTION_STUDIO_DEMO_FRAMES,
+  MotionStudioDemo,
+  motionStudioDemoSchema,
+} from "./compositions/MotionStudioDemo";
+import {
+  DEFAULT_SHOWCASE_PROPS,
+  StudioShowcase,
+  studioShowcaseSchema,
+} from "./compositions/StudioShowcase";
+import { FORMAT_PRESETS, secondsToFrames } from "./utils/format";
+
+const SHOWCASE_DURATION_SECONDS = 6;
+
+export const RemotionRoot: React.FC = () => {
+  const landscape = FORMAT_PRESETS.landscape;
+  const portrait = FORMAT_PRESETS.portrait;
+
+  return (
+    <>
+      {/* Fase 2 — Demonstração principal do Motor Profissional (18s, 16:9) */}
+      <Composition
+        id="MotionStudio-Demo"
+        component={MotionStudioDemo}
+        schema={motionStudioDemoSchema}
+        durationInFrames={MOTION_STUDIO_DEMO_FRAMES}
+        fps={landscape.fps}
+        width={landscape.width}
+        height={landscape.height}
+        defaultProps={DEFAULT_DEMO_PROPS}
+      />
+
+      {/* Fase 1 — Preservada intacta */}
+      <Composition
+        id="StudioShowcase-16x9"
+        component={StudioShowcase}
+        schema={studioShowcaseSchema}
+        durationInFrames={secondsToFrames(SHOWCASE_DURATION_SECONDS, landscape.fps)}
+        fps={landscape.fps}
+        width={landscape.width}
+        height={landscape.height}
+        defaultProps={DEFAULT_SHOWCASE_PROPS}
+      />
+
+      {/* Versões agrupadas por formato para escalar o estúdio com organização */}
+      <Folder name="Vertical-9x16">
+        <Composition
+          id="MotionStudio-Demo-9x16"
+          component={MotionStudioDemo}
+          schema={motionStudioDemoSchema}
+          durationInFrames={MOTION_STUDIO_DEMO_FRAMES}
+          fps={portrait.fps}
+          width={portrait.width}
+          height={portrait.height}
+          defaultProps={DEFAULT_DEMO_PROPS}
+        />
+        <Composition
+          id="StudioShowcase-9x16"
+          component={StudioShowcase}
+          schema={studioShowcaseSchema}
+          durationInFrames={secondsToFrames(SHOWCASE_DURATION_SECONDS, portrait.fps)}
+          fps={portrait.fps}
+          width={portrait.width}
+          height={portrait.height}
+          defaultProps={DEFAULT_SHOWCASE_PROPS}
+        />
+      </Folder>
+    </>
+  );
+};

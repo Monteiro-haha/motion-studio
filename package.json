@@ -1,0 +1,45 @@
+{
+  "name": "motion-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Estúdio profissional de motion design com Remotion, React e TypeScript",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts StudioShowcase-16x9 out/showcase-16x9.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:vertical": "remotion render src/index.ts StudioShowcase-9x16 out/showcase-9x16.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:preview": "remotion render src/index.ts StudioShowcase-16x9 out/preview-16x9.mp4 --codec=h264 --pixel-format=yuv420p --scale=0.5 --crf=28",
+    "render:preview:vertical": "remotion render src/index.ts StudioShowcase-9x16 out/preview-9x16.mp4 --codec=h264 --pixel-format=yuv420p --scale=0.5 --crf=28",
+    "render:demo": "remotion render src/index.ts MotionStudio-Demo out/motion-studio-demo-16x9.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:demo:vertical": "remotion render src/index.ts MotionStudio-Demo-9x16 out/motion-studio-demo-9x16.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:demo:preview": "remotion render src/index.ts MotionStudio-Demo out/motion-studio-demo-preview-16x9.mp4 --codec=h264 --pixel-format=yuv420p --scale=0.5 --crf=28",
+    "render:demo:preview:vertical": "remotion render src/index.ts MotionStudio-Demo-9x16 out/motion-studio-demo-preview-9x16.mp4 --codec=h264 --pixel-format=yuv420p --scale=0.5 --crf=28",
+    "render:all": "npm run render && npm run render:vertical",
+    "still": "remotion still src/index.ts StudioShowcase-16x9 out/still-16x9.png --frame=90",
+    "still:vertical": "remotion still src/index.ts StudioShowcase-9x16 out/still-9x16.png --frame=90",
+    "compositions": "remotion compositions src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run compositions"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "@remotion/google-fonts": "4.0.551",
+    "@remotion/noise": "4.0.551",
+    "@remotion/paths": "4.0.551",
+    "@remotion/shapes": "4.0.551",
+    "@remotion/transitions": "4.0.551",
+    "@remotion/zod-types": "4.0.551",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

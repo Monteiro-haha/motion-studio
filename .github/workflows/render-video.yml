@@ -1,0 +1,213 @@
+name: Render Video (Remotion)
+
+on:
+  workflow_dispatch:
+    inputs:
+      composition:
+        description: Composição a renderizar
+        required: true
+        type: choice
+        default: MotionStudio-Demo
+        options:
+          - MotionStudio-Demo
+          - StudioShowcase
+      aspect_ratio:
+        description: Formato de saída
+        required: true
+        type: choice
+        default: "16:9"
+        options:
+          - "16:9"
+          - "9:16"
+      quality:
+        description: Qualidade (Preview é mais leve e rápido para celular)
+        required: true
+        type: choice
+        default: preview
+        options:
+          - preview
+          - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remotion-render-${{ github.ref }}-${{ inputs.composition }}-${{ inputs.aspect_ratio }}-${{ inputs.quality }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Render ${{ inputs.composition }} (${{ inputs.aspect_ratio }} · ${{ inputs.quality }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22 (com cache npm)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Resolver script e parâmetros de validação
+        id: target
+        shell: bash
+        env:
+          INPUT_COMPOSITION: ${{ inputs.composition }}
+          INPUT_ASPECT_RATIO: ${{ inputs.aspect_ratio }}
+          INPUT_QUALITY: ${{ inputs.quality }}
+        run: |
+          set -euo pipefail
+
+          case "${INPUT_COMPOSITION}:${INPUT_ASPECT_RATIO}:${INPUT_QUALITY}" in
+            "MotionStudio-Demo:16:9:master")
+              SCRIPT="render:demo"
+              OUTPUT_FILE="out/motion-studio-demo-16x9.mp4"
+              WIDTH=1920; HEIGHT=1080; FRAMES=540; DURATION=18
+              ARTIFACT_NAME="motion-studio-demo-16x9-master"
+              ;;
+            "MotionStudio-Demo:9:16:master")
+              SCRIPT="render:demo:vertical"
+              OUTPUT_FILE="out/motion-studio-demo-9x16.mp4"
+              WIDTH=1080; HEIGHT=1920; FRAMES=540; DURATION=18
+              ARTIFACT_NAME="motion-studio-demo-9x16-master"
+              ;;
+            "MotionStudio-Demo:16:9:preview")
+              SCRIPT="render:demo:preview"
+              OUTPUT_FILE="out/motion-studio-demo-preview-16x9.mp4"
+              WIDTH=960; HEIGHT=540; FRAMES=540; DURATION=18
+              ARTIFACT_NAME="motion-studio-demo-16x9-preview"
+              ;;
+            "MotionStudio-Demo:9:16:preview")
+              SCRIPT="render:demo:preview:vertical"
+              OUTPUT_FILE="out/motion-studio-demo-preview-9x16.mp4"
+              WIDTH=540; HEIGHT=960; FRAMES=540; DURATION=18
+              ARTIFACT_NAME="motion-studio-demo-9x16-preview"
+              ;;
+            "StudioShowcase:16:9:master")
+              SCRIPT="render"
+              OUTPUT_FILE="out/showcase-16x9.mp4"
+              WIDTH=1920; HEIGHT=1080; FRAMES=180; DURATION=6
+              ARTIFACT_NAME="studio-showcase-16x9-master"
+              ;;
+            "StudioShowcase:9:16:master")
+              SCRIPT="render:vertical"
+              OUTPUT_FILE="out/showcase-9x16.mp4"
+              WIDTH=1080; HEIGHT=1920; FRAMES=180; DURATION=6
+              ARTIFACT_NAME="studio-showcase-9x16-master"
+              ;;
+            "StudioShowcase:16:9:preview")
+              SCRIPT="render:preview"
+              OUTPUT_FILE="out/preview-16x9.mp4"
+              WIDTH=960; HEIGHT=540; FRAMES=180; DURATION=6
+              ARTIFACT_NAME="studio-showcase-16x9-preview"
+              ;;
+            "StudioShowcase:9:16:preview")
+              SCRIPT="render:preview:vertical"
+              OUTPUT_FILE="out/preview-9x16.mp4"
+              WIDTH=540; HEIGHT=960; FRAMES=180; DURATION=6
+              ARTIFACT_NAME="studio-showcase-9x16-preview"
+              ;;
+            *)
+              echo "::error::Combinação inválida: ${INPUT_COMPOSITION}:${INPUT_ASPECT_RATIO}:${INPUT_QUALITY}"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "script=${SCRIPT}"
+            echo "output_file=${OUTPUT_FILE}"
+            echo "width=${WIDTH}"
+            echo "height=${HEIGHT}"
+            echo "fps=30"
+            echo "frames=${FRAMES}"
+            echo "duration=${DURATION}"
+            echo "artifact_name=${ARTIFACT_NAME}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Alvo selecionado: npm run ${SCRIPT} -> ${OUTPUT_FILE} (${WIDTH}x${HEIGHT}, 30fps, ${FRAMES}f)"
+
+      - name: Instalar dependências (lockfile estrito)
+        run: npm ci
+
+      - name: Executar typecheck
+        run: npm run typecheck
+
+      - name: Garantir navegador headless do Remotion
+        run: npx remotion browser ensure
+
+      - name: Verificar composições registradas
+        run: npm run compositions
+
+      - name: Renderizar vídeo MP4
+        shell: bash
+        env:
+          TARGET_SCRIPT: ${{ steps.target.outputs.script }}
+        run: |
+          set -euo pipefail
+          echo "Iniciando renderização: npm run ${TARGET_SCRIPT}"
+          npm run "${TARGET_SCRIPT}"
+
+      - name: Validar qualidade do MP4 gerado
+        id: validate
+        shell: bash
+        env:
+          OUTPUT_FILE: ${{ steps.target.outputs.output_file }}
+          WIDTH: ${{ steps.target.outputs.width }}
+          HEIGHT: ${{ steps.target.outputs.height }}
+          FPS: ${{ steps.target.outputs.fps }}
+          FRAMES: ${{ steps.target.outputs.frames }}
+          DURATION: ${{ steps.target.outputs.duration }}
+        run: |
+          set -euo pipefail
+          node scripts/validate-video.mjs "${OUTPUT_FILE}" \
+            --width="${WIDTH}" \
+            --height="${HEIGHT}" \
+            --fps="${FPS}" \
+            --frames="${FRAMES}" \
+            --duration="${DURATION}" | tee validation-report.txt
+
+      - name: Publicar MP4 como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.target.outputs.artifact_name }}
+          path: ${{ steps.target.outputs.output_file }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Resumo da execução
+        if: always()
+        shell: bash
+        env:
+          INPUT_COMPOSITION: ${{ inputs.composition }}
+          INPUT_ASPECT_RATIO: ${{ inputs.aspect_ratio }}
+          INPUT_QUALITY: ${{ inputs.quality }}
+          OUTPUT_FILE: ${{ steps.target.outputs.output_file }}
+          ARTIFACT_NAME: ${{ steps.target.outputs.artifact_name }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Render Remotion — ${JOB_STATUS}"
+            echo ""
+            echo "- **Composição:** \`${INPUT_COMPOSITION}\`"
+            echo "- **Formato:** \`${INPUT_ASPECT_RATIO}\`"
+            echo "- **Qualidade:** \`${INPUT_QUALITY}\`"
+            echo "- **Arquivo:** \`${OUTPUT_FILE}\`"
+            echo "- **Artifact:** \`${ARTIFACT_NAME}\`"
+            if [ -f "${OUTPUT_FILE}" ]; then
+              echo "- **Tamanho:** $(du -h "${OUTPUT_FILE}" | cut -f1)"
+            fi
+            if [ -f validation-report.txt ]; then
+              echo ""
+              echo "### Validação técnica"
+              echo '```text'
+              cat validation-report.txt
+              echo '```'
+            fi
+            if [ "${JOB_STATUS}" != "success" ]; then
+              echo ""
+              echo "Verifique o step que falhou acima nos logs do workflow para detalhes."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

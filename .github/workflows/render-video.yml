@@ -12,6 +12,8 @@ on:
           - MotionStudio-Demo
           - StudioShowcase
           - AI-Creative-Ad
+          - DomPello-Bold-9x16
+          - DomPello-9x16
       aspect_ratio:
         description: Formato de saída
         required: true
@@ -144,6 +146,26 @@ jobs:
                 fi
               fi
               ;;
+            "DomPello-Bold-9x16:"*)
+              OUTPUT_FILE="out/dom-pello-bold-${INPUT_QUALITY}-9x16.mp4"
+              ARTIFACT_NAME="dom-pello-bold-9x16-${INPUT_QUALITY}"
+              FRAMES=380; DURATION=12.667
+              if [ "${INPUT_QUALITY}" = "preview" ]; then
+                WIDTH=540; HEIGHT=960
+              else
+                WIDTH=1080; HEIGHT=1920
+              fi
+              ;;
+            "DomPello-9x16:"*)
+              OUTPUT_FILE="out/dom-pello-${INPUT_QUALITY}-9x16.mp4"
+              ARTIFACT_NAME="dom-pello-9x16-${INPUT_QUALITY}"
+              FRAMES=465; DURATION=15.5
+              if [ "${INPUT_QUALITY}" = "preview" ]; then
+                WIDTH=540; HEIGHT=960
+              else
+                WIDTH=1080; HEIGHT=1920
+              fi
+              ;;
             *)
               echo "::error::Combinação inválida: ${INPUT_COMPOSITION}:${INPUT_ASPECT_RATIO}:${INPUT_QUALITY}"
               exit 1
@@ -192,11 +214,14 @@ jobs:
             echo "Iniciando renderização: npm run ${TARGET_SCRIPT}"
             npm run "${TARGET_SCRIPT}"
           else
-            PRESET="${INPUT_BRIEF_PRESET:-technology}"
-            PROPS_JSON="{\"preset\":\"${PRESET}\",\"aspectRatioOverride\":\"${INPUT_ASPECT_RATIO}\"}"
-            ARGS=(remotion render src/index.ts "${INPUT_COMPOSITION}" "${OUTPUT_FILE}" --codec=h264 --pixel-format=yuv420p "--props=${PROPS_JSON}")
+            ARGS=(remotion render src/index.ts "${INPUT_COMPOSITION}" "${OUTPUT_FILE}" --codec=h264 --pixel-format=yuv420p)
+            if [ "${INPUT_COMPOSITION}" = "AI-Creative-Ad" ]; then
+              PRESET="${INPUT_BRIEF_PRESET:-technology}"
+              PROPS_JSON="{\"preset\":\"${PRESET}\",\"aspectRatioOverride\":\"${INPUT_ASPECT_RATIO}\"}"
+              ARGS+=("--props=${PROPS_JSON}")
+            fi
             if [ "${INPUT_QUALITY}" = "preview" ]; then
-              ARGS+=(--scale=0.5 --crf=28)
+              ARGS+=(--scale=0.5 --crf=26)
             fi
             echo "Iniciando renderização dinâmica: npx ${ARGS[*]}"
             npx "${ARGS[@]}"

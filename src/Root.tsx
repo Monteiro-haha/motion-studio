@@ -12,6 +12,18 @@ import {
   motionStudioDemoSchema,
 } from "./compositions/MotionStudioDemo";
 import {
+  DEFAULT_DOM_PELLO_PROPS,
+  DOM_PELLO_DURATION_FRAMES,
+  DomPelloAd,
+  domPelloAdSchema,
+} from "./compositions/DomPelloAd";
+import {
+  DEFAULT_DOM_PELLO_BOLD_PROPS,
+  DOM_PELLO_BOLD_DURATION_FRAMES,
+  DomPelloBoldAd,
+  domPelloBoldSchema,
+} from "./compositions/DomPelloBoldAd";
+import {
   DEFAULT_SHOWCASE_PROPS,
   StudioShowcase,
   studioShowcaseSchema,
@@ -102,6 +114,26 @@ export const RemotionRoot: React.FC = () => {
 
       {/* Versões agrupadas por formato para escalar o estúdio com organização */}
       <Folder name="Vertical-9x16">
+        <Composition
+          id="DomPello-Bold-9x16"
+          component={DomPelloBoldAd}
+          schema={domPelloBoldSchema}
+          durationInFrames={DOM_PELLO_BOLD_DURATION_FRAMES}
+          fps={portrait.fps}
+          width={portrait.width}
+          height={portrait.height}
+          defaultProps={DEFAULT_DOM_PELLO_BOLD_PROPS}
+        />
+        <Composition
+          id="DomPello-9x16"
+          component={DomPelloAd}
+          schema={domPelloAdSchema}
+          durationInFrames={DOM_PELLO_DURATION_FRAMES}
+          fps={portrait.fps}
+          width={portrait.width}
+          height={portrait.height}
+          defaultProps={DEFAULT_DOM_PELLO_PROPS}
+        />
         <Composition
           id="AI-Creative-Ad-9x16"
           component={AICreativeAd}

@@ -16,6 +16,16 @@ export interface CallToActionProps {
   style?: CSSProperties;
 }
 
+const pickContrastInk = (hex: string): string => {
+  const clean = hex.replace("#", "").trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "#FFFFFF";
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.55 ? "#080A0D" : "#FFFFFF";
+};
+
 export const CallToAction: React.FC<CallToActionProps> = ({
   buttonLabel,
   helperText,
@@ -33,6 +43,7 @@ export const CallToAction: React.FC<CallToActionProps> = ({
   const enter = computeSpring(frame, fps, { delay, preset: "tactile" });
   const arrowDrift = Math.sin(Math.max(0, frame - delay) * 0.22) * 4;
   const metaEnter = rangeProgress(frame, delay + 10, delay + 26, "outExpo");
+  const buttonInk = pickContrastInk(accentColor);
 
   return (
     <div
@@ -53,7 +64,7 @@ export const CallToAction: React.FC<CallToActionProps> = ({
           padding: `${Math.round(18 * scale)}px ${Math.round(34 * scale)}px`,
           borderRadius: RADII.pill,
           backgroundColor: accentColor,
-          color: "#FFFFFF",
+          color: buttonInk,
           fontFamily: STUDIO_FONTS.display,
           fontSize: Math.round(24 * scale),
           fontWeight: 700,

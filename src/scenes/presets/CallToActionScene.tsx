@@ -12,6 +12,7 @@ export interface CallToActionContent {
   buttonLabel: string;
   urlText: string;
   helperText: string;
+  serifHighlight?: boolean;
 }
 
 export const CallToActionScene: React.FC<SceneRenderProps<CallToActionContent>> = ({
@@ -79,7 +80,7 @@ export const CallToActionScene: React.FC<SceneRenderProps<CallToActionContent>> 
             align="center"
             color={palette.textPrimary}
             accentColor={palette.accent}
-            serifHighlight
+            serifHighlight={content.serifHighlight ?? true}
             pattern="center-out"
           />
         </div>

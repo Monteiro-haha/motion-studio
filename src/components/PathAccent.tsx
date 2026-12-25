@@ -15,6 +15,7 @@ interface CornerBracketsProps {
   duration?: number;
   strokeWidth?: number;
   color?: string;
+  accentColor?: string;
 }
 
 export const CornerBrackets: React.FC<CornerBracketsProps> = ({
@@ -29,6 +30,7 @@ export const CornerBrackets: React.FC<CornerBracketsProps> = ({
   duration = 26,
   strokeWidth = 2,
   color = COLORS.borderStrong,
+  accentColor = COLORS.accent,
 }) => {
   const frame = useCurrentFrame();
   const progress = progressBetween(frame, delay, delay + duration, EASINGS.outExpo);
@@ -61,7 +63,7 @@ export const CornerBrackets: React.FC<CornerBracketsProps> = ({
             key={index}
             d={d}
             fill="none"
-            stroke={index === 0 || index === 2 ? COLORS.accent : color}
+            stroke={index === 0 || index === 2 ? accentColor : color}
             strokeWidth={strokeWidth}
             strokeLinecap="square"
             opacity={progress > 0.01 ? 0.92 : 0}

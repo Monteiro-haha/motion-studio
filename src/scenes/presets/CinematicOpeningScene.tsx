@@ -11,6 +11,7 @@ export interface CinematicOpeningContent {
   headline: string;
   highlightWords: readonly string[];
   tagline: string;
+  serifHighlight?: boolean;
 }
 
 export const CinematicOpeningScene: React.FC<SceneRenderProps<CinematicOpeningContent>> = ({
@@ -84,7 +85,7 @@ export const CinematicOpeningScene: React.FC<SceneRenderProps<CinematicOpeningCo
             align="center"
             color={palette.textPrimary}
             accentColor={palette.accent}
-            serifHighlight
+            serifHighlight={content.serifHighlight ?? true}
             pattern="center-out"
           />
         </div>

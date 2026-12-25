@@ -11,6 +11,7 @@ on:
         options:
           - MotionStudio-Demo
           - StudioShowcase
+          - AI-Creative-Ad
       aspect_ratio:
         description: Formato de saída
         required: true
@@ -27,12 +28,21 @@ on:
         options:
           - preview
           - master
+      brief_preset:
+        description: Briefing (usado apenas quando Composição = AI-Creative-Ad)
+        required: false
+        type: choice
+        default: technology
+        options:
+          - restaurant
+          - fashion
+          - technology
 
 permissions:
   contents: read
 
 concurrency:
-  group: remotion-render-${{ github.ref }}-${{ inputs.composition }}-${{ inputs.aspect_ratio }}-${{ inputs.quality }}
+  group: remotion-render-${{ github.ref }}-${{ inputs.composition }}-${{ inputs.aspect_ratio }}-${{ inputs.quality }}-${{ inputs.brief_preset }}
   cancel-in-progress: false
 
 jobs:
@@ -58,8 +68,13 @@ jobs:
           INPUT_COMPOSITION: ${{ inputs.composition }}
           INPUT_ASPECT_RATIO: ${{ inputs.aspect_ratio }}
           INPUT_QUALITY: ${{ inputs.quality }}
+          INPUT_BRIEF_PRESET: ${{ inputs.brief_preset }}
         run: |
           set -euo pipefail
+
+          SCRIPT=""
+          FRAMES=""
+          DURATION=""
 
           case "${INPUT_COMPOSITION}:${INPUT_ASPECT_RATIO}:${INPUT_QUALITY}" in
             "MotionStudio-Demo:16:9:master")
@@ -110,6 +125,25 @@ jobs:
               WIDTH=540; HEIGHT=960; FRAMES=180; DURATION=6
               ARTIFACT_NAME="studio-showcase-9x16-preview"
               ;;
+            "AI-Creative-Ad:"*)
+              PRESET="${INPUT_BRIEF_PRESET:-technology}"
+              SAFE_RATIO="${INPUT_ASPECT_RATIO/:/x}"
+              OUTPUT_FILE="out/creative-ad-${PRESET}-${INPUT_QUALITY}-${SAFE_RATIO}.mp4"
+              ARTIFACT_NAME="ai-creative-ad-${PRESET}-${SAFE_RATIO}-${INPUT_QUALITY}"
+              if [ "${INPUT_ASPECT_RATIO}" = "9:16" ]; then
+                if [ "${INPUT_QUALITY}" = "preview" ]; then
+                  WIDTH=540; HEIGHT=960
+                else
+                  WIDTH=1080; HEIGHT=1920
+                fi
+              else
+                if [ "${INPUT_QUALITY}" = "preview" ]; then
+                  WIDTH=960; HEIGHT=540
+                else
+                  WIDTH=1920; HEIGHT=1080
+                fi
+              fi
+              ;;
             *)
               echo "::error::Combinação inválida: ${INPUT_COMPOSITION}:${INPUT_ASPECT_RATIO}:${INPUT_QUALITY}"
               exit 1
@@ -127,7 +161,7 @@ jobs:
             echo "artifact_name=${ARTIFACT_NAME}"
           } >> "${GITHUB_OUTPUT}"
 
-          echo "Alvo selecionado: npm run ${SCRIPT} -> ${OUTPUT_FILE} (${WIDTH}x${HEIGHT}, 30fps, ${FRAMES}f)"
+          echo "Alvo selecionado -> ${OUTPUT_FILE} (${WIDTH}x${HEIGHT}, 30fps)"
 
       - name: Instalar dependências (lockfile estrito)
         run: npm ci
@@ -145,10 +179,26 @@ jobs:
         shell: bash
         env:
           TARGET_SCRIPT: ${{ steps.target.outputs.script }}
+          INPUT_COMPOSITION: ${{ inputs.composition }}
+          INPUT_ASPECT_RATIO: ${{ inputs.aspect_ratio }}
+          INPUT_QUALITY: ${{ inputs.quality }}
+          INPUT_BRIEF_PRESET: ${{ inputs.brief_preset }}
+          OUTPUT_FILE: ${{ steps.target.outputs.output_file }}
         run: |
           set -euo pipefail
-          echo "Iniciando renderização: npm run ${TARGET_SCRIPT}"
-          npm run "${TARGET_SCRIPT}"
+          if [ -n "${TARGET_SCRIPT}" ]; then
+            echo "Iniciando renderização: npm run ${TARGET_SCRIPT}"
+            npm run "${TARGET_SCRIPT}"
+          else
+            PRESET="${INPUT_BRIEF_PRESET:-technology}"
+            PROPS_JSON="{\"preset\":\"${PRESET}\",\"aspectRatioOverride\":\"${INPUT_ASPECT_RATIO}\"}"
+            ARGS=(remotion render src/index.ts "${INPUT_COMPOSITION}" "${OUTPUT_FILE}" --codec=h264 --pixel-format=yuv420p "--props=${PROPS_JSON}")
+            if [ "${INPUT_QUALITY}" = "preview" ]; then
+              ARGS+=(--scale=0.5 --crf=28)
+            fi
+            echo "Iniciando renderização dinâmica: npx ${ARGS[*]}"
+            npx "${ARGS[@]}"
+          fi
 
       - name: Validar qualidade do MP4 gerado
         id: validate
@@ -162,12 +212,10 @@ jobs:
           DURATION: ${{ steps.target.outputs.duration }}
         run: |
           set -euo pipefail
-          node scripts/validate-video.mjs "${OUTPUT_FILE}" \
-            --width="${WIDTH}" \
-            --height="${HEIGHT}" \
-            --fps="${FPS}" \
-            --frames="${FRAMES}" \
-            --duration="${DURATION}" | tee validation-report.txt
+          ARGS=("${OUTPUT_FILE}" "--width=${WIDTH}" "--height=${HEIGHT}" "--fps=${FPS}")
+          if [ -n "${FRAMES}" ]; then ARGS+=("--frames=${FRAMES}"); fi
+          if [ -n "${DURATION}" ]; then ARGS+=("--duration=${DURATION}"); fi
+          node scripts/validate-video.mjs "${ARGS[@]}" | tee validation-report.txt
 
       - name: Publicar MP4 como Artifact
         uses: actions/upload-artifact@v4

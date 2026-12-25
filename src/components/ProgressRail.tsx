@@ -6,12 +6,14 @@ interface ProgressRailProps {
   leftLabel: string;
   beats?: readonly number[];
   fontSize?: number;
+  accentColor?: string;
 }
 
 export const ProgressRail: React.FC<ProgressRailProps> = ({
   leftLabel,
   beats = [0.22, 0.52, 0.78],
   fontSize = 15,
+  accentColor = COLORS.accent,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
@@ -66,8 +68,8 @@ export const ProgressRail: React.FC<ProgressRailProps> = ({
             top: 0,
             bottom: 0,
             width: `${progress * 100}%`,
-            backgroundColor: COLORS.accent,
-            boxShadow: `0 0 12px rgba(255, 77, 46, 0.55)`,
+            backgroundColor: accentColor,
+            boxShadow: `0 0 12px color-mix(in srgb, ${accentColor} 55%, transparent)`,
           }}
         />
         {beats.map((position, index) => {

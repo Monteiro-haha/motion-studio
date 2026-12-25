@@ -132,6 +132,28 @@ O script confere: arquivo não vazio, resolução, `30 FPS`, codec `h264`, pixel
 | `Renderizar vídeo MP4` | Exceção em componente React, fonte indisponível ou `timeout` (25 min) | Abra o log do step; para cenas longas, teste primeiro em `preview` |
 | `Validar qualidade do MP4 gerado` | Um ou mais checks `[FAIL]` (resolução, FPS, `yuv420p`, `faststart` ou frames) | Consulte o bloco **Validação técnica** no **Summary** do workflow |
 
+## Diretor Criativo — Phase 4 (`src/creative-director/` + `src/assets/`)
+
+Converte um briefing publicitário tipado (`CampaignBrief`) em um projeto estruturado (`CreativePlan` → `SceneDefinition[]`) renderizado dinamicamente pela composição **`AI-Creative-Ad`** (com `calculateMetadata` para calcular duração e dimensões automaticamente).
+
+> **Nota importante:** a implementação atual usa um **motor determinístico baseado em regras** (`DeterministicCreativeDirector`), sem chamadas a LLM ou chaves de API. A interface `CreativeDirectorProvider` já está pronta para plugar um provedor LLM futuramente sem alterar o Scene Planner nem as composições Remotion.
+
+- **7 estilos extensíveis** (`src/creative-director/styles.ts`): `cinematic`, `editorial`, `minimalist`, `luxury`, `bold-commercial`, `kinetic-typography` e `tech-futuristic`.
+- **5 playbooks de negócio** (`src/creative-director/playbooks.ts`): `restaurant`, `fashion`, `technology`, `local-service` e `premium-product`.
+- **Assets seguros** (`src/assets/`): aceita caminhos locais em `public/assets/` via `staticFile`; quando ausentes, exibe um **placeholder visual explicitamente identificado** (nunca usa URLs de imagens inventadas).
+- **3 briefings demonstrativos** (`src/creative-director/briefs.ts`):
+  - `AI-Creative-Ad-Restaurante` (`BRASA & LENHA` · `9:16` · `bold-commercial`)
+  - `AI-Creative-Ad-Moda` (`ATELIER VÉRA` · `16:9` · `editorial`)
+  - `AI-Creative-Ad-Tech` (`KRONOS AUDIO` · `16:9` · `tech-futuristic`)
+
+```bash
+npm run render:creative:restaurant:preview
+npm run render:creative:fashion:preview
+npm run render:creative:tech:preview
+```
+
+No GitHub Actions (**Render Video (Remotion)**), selecione `composition: AI-Creative-Ad` e escolha o `brief_preset` (`restaurant`, `fashion` ou `technology`).
+
 ## Variáveis de ambiente
 
 Configuradas em [remotion.config.ts](remotion.config.ts):

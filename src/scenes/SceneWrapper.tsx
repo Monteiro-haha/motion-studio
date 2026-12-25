@@ -1,6 +1,8 @@
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { BackgroundParticles, LightSweep } from "../components/lib";
 import { cameraDrift } from "../engine";
+import type { Insets } from "../layout";
+import type { MotionGrammar, SurfaceProfile } from "../styles/artDirection.types";
 import {
   getLayoutMetrics,
   STUDIO_FONTS,
@@ -8,6 +10,7 @@ import {
   VISUAL_HIERARCHY,
   Z_INDEX,
 } from "../styles/designSystem";
+import { buildDirectionalBackdrop, buildGrainSvgDataUri } from "../styles/surfaceSystem";
 
 export interface SceneWrapperProps {
   palette: StudioPalette;
@@ -16,6 +19,7 @@ export interface SceneWrapperProps {
   particleCount?: number;
   particleIntensity?: number;
   seed?: string;
+  seedNumber?: number;
   showGrid?: boolean;
   showSweep?: boolean;
   sweepStart?: number;
@@ -23,6 +27,11 @@ export interface SceneWrapperProps {
   cameraScaleTo?: number;
   cameraPanX?: number;
   cameraPanY?: number;
+  /** Perfis opcionais da Fase 1 (quando omitidos, mantém comportamento idêntico à Fase 2). */
+  surface?: SurfaceProfile;
+  motionGrammar?: MotionGrammar;
+  /** Margens opcionais de safe zone por plataforma (Fase 2); quando omitidas, usa layout.safeArea. */
+  contentInsets?: Partial<Insets>;
   children: React.ReactNode;
 }
 
@@ -33,6 +42,7 @@ export const SceneWrapper: React.FC<SceneWrapperProps> = ({
   particleCount = 24,
   particleIntensity = 0.85,
   seed = "scene",
+  seedNumber = 7,
   showGrid = true,
   showSweep = false,
   sweepStart = 20,
@@ -40,20 +50,39 @@ export const SceneWrapper: React.FC<SceneWrapperProps> = ({
   cameraScaleTo = 1.0,
   cameraPanX = 0,
   cameraPanY = 0,
+  surface,
+  motionGrammar,
+  contentInsets,
   children,
 }) => {
   const frame = useCurrentFrame();
   const { width, height, fps, durationInFrames } = useVideoConfig();
   const layout = getLayoutMetrics(width, height);
 
+  const resolvedScaleFrom = motionGrammar
+    ? 1 + motionGrammar.camera.pushAmount
+    : cameraScaleFrom;
+  const resolvedScaleTo = motionGrammar ? 1.0 : cameraScaleTo;
+  const resolvedMicroFloat = motionGrammar ? motionGrammar.camera.microFloatPx : 3;
+  const resolvedCameraEasing = motionGrammar ? motionGrammar.cameraEasing : "outQuint";
+
   const cameraTransform = cameraDrift(frame, durationInFrames, {
-    scaleFrom: cameraScaleFrom,
-    scaleTo: cameraScaleTo,
+    scaleFrom: resolvedScaleFrom,
+    scaleTo: resolvedScaleTo,
     panX: cameraPanX,
     panY: cameraPanY,
-    microFloat: 3,
+    easing: resolvedCameraEasing,
+    microFloat: resolvedMicroFloat,
     seed,
   });
+
+  const resolvedShowGrid = surface ? surface.showGrid : showGrid;
+  const resolvedParticleCount = surface ? surface.particleCount : particleCount;
+  const resolvedSheen = surface ? surface.sheenIntensity : 0.14;
+  const grainUri =
+    surface && surface.grainOpacity > 0
+      ? buildGrainSvgDataUri(surface.grainFrequency, seedNumber)
+      : undefined;
 
   return (
     <AbsoluteFill
@@ -66,19 +95,41 @@ export const SceneWrapper: React.FC<SceneWrapperProps> = ({
     >
       <div style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.background }}>
         <BackgroundParticles
-          count={particleCount}
+          count={resolvedParticleCount}
           color={palette.textPrimary}
           accentColor={palette.accent}
           gridColor={palette.gridLine}
           backgroundColor={palette.bg}
           intensity={particleIntensity}
-          showGrid={showGrid}
+          showGrid={resolvedShowGrid}
           gridSize={layout.isPortrait ? 84 : 96}
           seed={seed}
         />
+
+        {/* Tratamento direcional de luz da superfície (Fase 1) */}
+        {surface ? (
+          <AbsoluteFill
+            style={{
+              background: buildDirectionalBackdrop(palette, surface),
+              opacity: 0.72,
+              mixBlendMode: "screen",
+              pointerEvents: "none",
+            }}
+          />
+        ) : null}
+
+        {/* Vinheta óptica configurável por superfície */}
+        {surface && surface.vignetteStrength > 0 ? (
+          <AbsoluteFill
+            style={{
+              background: `radial-gradient(ellipse 84% 80% at 50% 50%, transparent 38%, rgba(0, 0, 0, ${surface.vignetteStrength.toFixed(2)}) 100%)`,
+              pointerEvents: "none",
+            }}
+          />
+        ) : null}
       </div>
 
-      {/* Palco com leve movimento de câmera */}
+      {/* Palco com movimento de câmera dirigido pela MotionGrammar */}
       <AbsoluteFill
         style={{
           zIndex: Z_INDEX.content,
@@ -89,10 +140,10 @@ export const SceneWrapper: React.FC<SceneWrapperProps> = ({
         <div
           style={{
             position: "absolute",
-            top: layout.safeArea.top + (layout.isPortrait ? 46 : 44),
-            right: layout.safeArea.right,
-            bottom: layout.safeArea.bottom + (layout.isPortrait ? 38 : 34),
-            left: layout.safeArea.left,
+            top: Math.max(layout.safeArea.top + (layout.isPortrait ? 46 : 44), contentInsets?.top ?? 0),
+            right: Math.max(layout.safeArea.right, contentInsets?.right ?? 0),
+            bottom: Math.max(layout.safeArea.bottom + (layout.isPortrait ? 38 : 34), contentInsets?.bottom ?? 0),
+            left: Math.max(layout.safeArea.left, contentInsets?.left ?? 0),
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
@@ -106,11 +157,26 @@ export const SceneWrapper: React.FC<SceneWrapperProps> = ({
         <div style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.overlay, pointerEvents: "none" }}>
           <LightSweep
             startFrame={sweepStart}
-            durationInFrames={42}
-            intensity={0.14}
+            durationInFrames={motionGrammar ? motionGrammar.timing.enterFrames + 14 : 42}
+            intensity={resolvedSheen}
             color={palette.highlight}
           />
         </div>
+      ) : null}
+
+      {/* Granulação SVG leve determinística (desligada se surface não especificada) */}
+      {grainUri && surface ? (
+        <AbsoluteFill
+          style={{
+            zIndex: Z_INDEX.overlay + 1,
+            backgroundImage: `url("${grainUri}")`,
+            backgroundRepeat: "repeat",
+            backgroundSize: "160px 160px",
+            opacity: surface.grainOpacity,
+            mixBlendMode: "overlay",
+            pointerEvents: "none",
+          }}
+        />
       ) : null}
 
       {/* Cabeçalho discreto da cena (recuado para não encostar nos CornerBrackets) */}

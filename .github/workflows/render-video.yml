@@ -176,6 +176,7 @@ jobs:
         run: npm run compositions
 
       - name: Renderizar vídeo MP4
+        id: render
         shell: bash
         env:
           TARGET_SCRIPT: ${{ steps.target.outputs.script }}
@@ -186,6 +187,7 @@ jobs:
           OUTPUT_FILE: ${{ steps.target.outputs.output_file }}
         run: |
           set -euo pipefail
+          START_TS=$(date +%s)
           if [ -n "${TARGET_SCRIPT}" ]; then
             echo "Iniciando renderização: npm run ${TARGET_SCRIPT}"
             npm run "${TARGET_SCRIPT}"
@@ -199,8 +201,10 @@ jobs:
             echo "Iniciando renderização dinâmica: npx ${ARGS[*]}"
             npx "${ARGS[@]}"
           fi
+          END_TS=$(date +%s)
+          echo "render_sec=$((END_TS - START_TS))" >> "${GITHUB_OUTPUT}"
 
-      - name: Validar qualidade do MP4 gerado
+      - name: Validar qualidade e orçamento do MP4
         id: validate
         shell: bash
         env:
@@ -210,12 +214,51 @@ jobs:
           FPS: ${{ steps.target.outputs.fps }}
           FRAMES: ${{ steps.target.outputs.frames }}
           DURATION: ${{ steps.target.outputs.duration }}
+          RENDER_SEC: ${{ steps.render.outputs.render_sec }}
+          INPUT_QUALITY: ${{ inputs.quality }}
         run: |
           set -euo pipefail
-          ARGS=("${OUTPUT_FILE}" "--width=${WIDTH}" "--height=${HEIGHT}" "--fps=${FPS}")
+          MAX_SEC=240
+          MAX_MB=10
+          if [ "${INPUT_QUALITY}" = "master" ]; then
+            MAX_SEC=600
+            MAX_MB=40
+          fi
+          ARGS=("${OUTPUT_FILE}" "--width=${WIDTH}" "--height=${HEIGHT}" "--fps=${FPS}" "--render-sec=${RENDER_SEC}" "--max-render-sec=${MAX_SEC}" "--max-size-mb=${MAX_MB}")
           if [ -n "${FRAMES}" ]; then ARGS+=("--frames=${FRAMES}"); fi
           if [ -n "${DURATION}" ]; then ARGS+=("--duration=${DURATION}"); fi
-          node scripts/validate-video.mjs "${ARGS[@]}" | tee validation-report.txt
+          node scripts/check-render-budget.mjs "${ARGS[@]}" | tee validation-report.txt
+
+      - name: Gerar miniaturas de storyboard (revisão rápida)
+        shell: bash
+        env:
+          INPUT_COMPOSITION: ${{ inputs.composition }}
+          INPUT_ASPECT_RATIO: ${{ inputs.aspect_ratio }}
+          INPUT_BRIEF_PRESET: ${{ inputs.brief_preset }}
+          TARGET_SCRIPT: ${{ steps.target.outputs.script }}
+          OUTPUT_FILE: ${{ steps.target.outputs.output_file }}
+        run: |
+          set -euo pipefail
+          FFPROBE="node_modules/@remotion/compositor-linux-x64-gnu/ffprobe"
+          if [ ! -x "${FFPROBE}" ]; then FFPROBE="ffprobe"; fi
+          TOTAL_F=$("${FFPROBE}" -v error -select_streams v:0 -show_entries stream=nb_frames -of default=nw=1:nk=1 "${OUTPUT_FILE}")
+          F1=$((TOTAL_F * 15 / 100))
+          F2=$((TOTAL_F * 40 / 100))
+          F3=$((TOTAL_F * 65 / 100))
+          F4=$((TOTAL_F * 88 / 100))
+          COMP_ID="${INPUT_COMPOSITION}"
+          PROPS_ARG=""
+          if [ "${INPUT_COMPOSITION}" = "StudioShowcase" ]; then
+            if [ "${INPUT_ASPECT_RATIO}" = "9:16" ]; then COMP_ID="StudioShowcase-9x16"; else COMP_ID="StudioShowcase-16x9"; fi
+          elif [ "${INPUT_COMPOSITION}" = "MotionStudio-Demo" ]; then
+            if [ "${INPUT_ASPECT_RATIO}" = "9:16" ]; then COMP_ID="MotionStudio-Demo-9x16"; else COMP_ID="MotionStudio-Demo"; fi
+          elif [ "${INPUT_COMPOSITION}" = "AI-Creative-Ad" ]; then
+            PRESET="${INPUT_BRIEF_PRESET:-technology}"
+            PROPS_ARG="--props={\"preset\":\"${PRESET}\",\"aspectRatioOverride\":\"${INPUT_ASPECT_RATIO}\"}"
+          fi
+          ARGS=(scripts/validate-visual-regression.mjs "${COMP_ID}" "--frames=${F1},${F2},${F3},${F4}" "--outDir=out/storyboard")
+          if [ -n "${PROPS_ARG}" ]; then ARGS+=("${PROPS_ARG}"); fi
+          node "${ARGS[@]}"
 
       - name: Publicar MP4 como Artifact
         uses: actions/upload-artifact@v4
@@ -224,6 +267,14 @@ jobs:
           path: ${{ steps.target.outputs.output_file }}
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publicar Storyboard (stills) como Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.target.outputs.artifact_name }}-storyboard
+          path: out/storyboard/
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Resumo da execução
         if: always()

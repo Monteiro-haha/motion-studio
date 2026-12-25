@@ -9,6 +9,7 @@ import {
   planCreativeScenes,
 } from "../creative-director";
 import { rangeProgress } from "../engine";
+import { DebugOverlay } from "../layout";
 import { SceneTimeline } from "../scenes";
 import { getLayoutMetrics, Z_INDEX } from "../styles/designSystem";
 
@@ -19,6 +20,20 @@ export const aiCreativeAdSchema = z.object({
   brief: campaignBriefSchema.optional(),
   /** Sobrescreve manualmente a proporção (16:9 ou 9:16). */
   aspectRatioOverride: z.enum(["16:9", "9:16"]).optional(),
+  /** Sobrescreve o estilo de direção de arte (útil para comparação lado a lado). */
+  styleOverride: z
+    .enum([
+      "cinematic",
+      "editorial",
+      "minimalist",
+      "luxury",
+      "bold-commercial",
+      "kinetic-typography",
+      "tech-futuristic",
+    ])
+    .optional(),
+  /** Exibe grade editorial (12/6 colunas) e safe zones da plataforma para inspeção. */
+  debugOverlay: z.boolean().optional(),
 });
 
 export type AICreativeAdProps = z.infer<typeof aiCreativeAdSchema>;
@@ -29,12 +44,10 @@ export const DEFAULT_AI_AD_PROPS: AICreativeAdProps = {
 
 const resolveBriefFromProps = (props: AICreativeAdProps) => {
   const baseBrief = props.brief ?? DEMO_BRIEFS[props.preset];
-  if (!props.aspectRatioOverride) {
-    return baseBrief;
-  }
   return {
     ...baseBrief,
-    aspectRatioOverride: props.aspectRatioOverride,
+    ...(props.aspectRatioOverride ? { aspectRatioOverride: props.aspectRatioOverride } : {}),
+    ...(props.styleOverride ? { preferredStyle: props.styleOverride } : {}),
   };
 };
 
@@ -115,6 +128,12 @@ export const AICreativeAd: React.FC<AICreativeAdProps> = (props) => {
           />
         </div>
       </div>
+
+      <DebugOverlay
+        enabled={Boolean(props.debugOverlay)}
+        platformHint={plan.brief.targetPlatform}
+        label={plan.style.label}
+      />
     </AbsoluteFill>
   );
 };

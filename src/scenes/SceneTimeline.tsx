@@ -1,7 +1,6 @@
 import { TransitionSeries } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
-import { wipe } from "@remotion/transitions/wipe";
 import React from "react";
 import {
   apertureIrisTransition,
@@ -10,11 +9,19 @@ import {
 } from "../components/lib";
 import { createLinearTiming, type StudioTransitionConfig } from "../engine";
 import type { StudioPalette } from "../styles/designSystem";
+import {
+  directionalWipe,
+  matchCutBridge,
+  whipPan,
+  zoomThrough,
+} from "../transitions";
 import type { SceneDefinition } from "./types";
 
-export interface SceneTimelineProps {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  scenes: readonly SceneDefinition<any>[];
+/** Tipo genérico estrutural para eliminar o uso de `any` em listas heterogêneas de cenas. */
+export type AnySceneDefinition = SceneDefinition<never>;
+
+export interface SceneTimelineProps<TContent = unknown> {
+  scenes: readonly SceneDefinition<TContent>[];
   palette: StudioPalette;
   width: number;
   height: number;
@@ -53,6 +60,38 @@ const renderTransitionNode = (
           timing={timing}
         />
       );
+    case "wipe-right":
+      return (
+        <TransitionSeries.Transition
+          key={key}
+          presentation={directionalWipe({ direction: "right", accentColor })}
+          timing={timing}
+        />
+      );
+    case "whip-pan":
+      return (
+        <TransitionSeries.Transition
+          key={key}
+          presentation={whipPan({ direction: "left", accentColor })}
+          timing={timing}
+        />
+      );
+    case "zoom-through":
+      return (
+        <TransitionSeries.Transition
+          key={key}
+          presentation={zoomThrough({ accentColor })}
+          timing={timing}
+        />
+      );
+    case "match-cut":
+      return (
+        <TransitionSeries.Transition
+          key={key}
+          presentation={matchCutBridge({ accentColor, bridgeMode: "frame-band" })}
+          timing={timing}
+        />
+      );
     case "slide-left":
       return (
         <TransitionSeries.Transition
@@ -69,14 +108,6 @@ const renderTransitionNode = (
           timing={timing}
         />
       );
-    case "wipe-right":
-      return (
-        <TransitionSeries.Transition
-          key={key}
-          presentation={wipe({ direction: "from-left" })}
-          timing={timing}
-        />
-      );
     case "fade":
     default:
       return (
@@ -89,11 +120,11 @@ const renderTransitionNode = (
   }
 };
 
-/** Orquestra cenas independentes com durações e transições configuráveis. */
-export const SceneTimeline: React.FC<SceneTimelineProps> = ({
+/** Orquestra cenas independentes com durações e transições cinematográficas configuráveis. */
+export function SceneTimeline<TContent = unknown>({
   scenes,
   palette,
-}) => {
+}: SceneTimelineProps<TContent>): React.ReactElement {
   const elements: React.ReactNode[] = [];
 
   scenes.forEach((scene, index) => {
@@ -120,4 +151,4 @@ export const SceneTimeline: React.FC<SceneTimelineProps> = ({
   });
 
   return <TransitionSeries>{elements}</TransitionSeries>;
-};
+}

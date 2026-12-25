@@ -4,6 +4,8 @@ import { getLayoutMetrics, VISUAL_HIERARCHY } from "../../styles/designSystem";
 import { SceneWrapper } from "../SceneWrapper";
 import type { SceneRenderProps } from "../types";
 
+import type { MotionGrammar, SurfaceProfile } from "../../styles/artDirection.types";
+
 export interface CallToActionContent {
   brandName: string;
   eyebrow: string;
@@ -13,6 +15,9 @@ export interface CallToActionContent {
   urlText: string;
   helperText: string;
   serifHighlight?: boolean;
+  surface?: SurfaceProfile;
+  motionGrammar?: MotionGrammar;
+  seedNumber?: number;
 }
 
 export const CallToActionScene: React.FC<SceneRenderProps<CallToActionContent>> = ({
@@ -29,8 +34,11 @@ export const CallToActionScene: React.FC<SceneRenderProps<CallToActionContent>> 
       sceneNumber={sceneNumber}
       sceneLabel="ENCERRAMENTO"
       particleCount={32}
-      particleIntensity={0.9}
+      particleIntensity={content.motionGrammar ? content.motionGrammar.energyLevel : 0.9}
       seed="cta"
+      seedNumber={content.seedNumber}
+      surface={content.surface}
+      motionGrammar={content.motionGrammar}
       showSweep
       sweepStart={30}
       cameraScaleFrom={1.04}

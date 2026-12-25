@@ -9,12 +9,15 @@ import {
   ProductShowcase,
   TextReveal,
 } from "../components/lib";
+import { createSeededRng, deriveSeed } from "../engine";
+import { resolveSafeZone } from "../layout";
 import {
   CallToActionScene,
   CinematicOpeningScene,
   SceneWrapper,
 } from "../scenes";
 import { getLayoutMetrics, type StudioPalette, VISUAL_HIERARCHY } from "../styles/designSystem";
+import { computeTypeRamp } from "../styles/typographyScale";
 import type { CreativeStyleProfile, StoryboardScene } from "./types";
 
 export interface CreativeSceneAdapterProps {
@@ -23,11 +26,13 @@ export interface CreativeSceneAdapterProps {
   palette: StudioPalette;
   styleProfile: CreativeStyleProfile;
   assets: Record<AssetSlotId, ResolvedAsset>;
+  seed?: number;
 }
 
 /**
  * Converte um StoryboardScene em UI usando exclusivamente os componentes e
- * presets já existentes da Fase 2 + AssetFrame (zero duplicação de primitivas).
+ * presets já existentes da Fase 2 + AssetFrame, aplicando integralmente a
+ * Direção de Arte da Fase 1 (MotionGrammar, SurfaceProfile, TypographyScale e seed).
  */
 export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
   scene,
@@ -35,10 +40,21 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
   palette,
   styleProfile,
   assets,
+  seed = 7,
 }) => {
   const { width, height } = useVideoConfig();
   const layout = getLayoutMetrics(width, height);
-  const exitStart = scene.durationInFrames - 22;
+  const safeZoneInsets = resolveSafeZone(width, height).titleSafe;
+  const { motionGrammar, surface, typographyScale } = styleProfile;
+  const ramp = computeTypeRamp(typographyScale, layout.format);
+
+  // Variação sutil e 100% determinística por cena (ex.: direção de drift de câmera).
+  const sceneRng = createSeededRng(deriveSeed(seed, scene.id));
+  const panSign = sceneRng.next() > 0.5 ? 1 : -1;
+  const scenePanX = layout.isPortrait ? 0 : Math.round(motionGrammar.camera.panRangePx * 0.6 * panSign);
+  const grainSeed = sceneRng.int(1, 900);
+
+  const exitStart = scene.durationInFrames - (motionGrammar.timing.exitFrames + 6);
   const activeAsset = scene.assetSlot ? assets[scene.assetSlot] : undefined;
 
   switch (scene.archetype) {
@@ -54,7 +70,10 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
             headline: scene.headline,
             highlightWords: scene.highlightWords,
             tagline: scene.tagline ?? "",
-            serifHighlight: styleProfile.useSerifHighlight,
+            serifHighlight: typographyScale.useSerifHighlight,
+            surface,
+            motionGrammar,
+            seedNumber: grainSeed,
           }}
         />
       );
@@ -73,7 +92,10 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
             buttonLabel: scene.ctaButtonLabel ?? "Saiba mais",
             urlText: scene.ctaUrl ?? "",
             helperText: scene.ctaHelper ?? "",
-            serifHighlight: styleProfile.useSerifHighlight,
+            serifHighlight: typographyScale.useSerifHighlight,
+            surface,
+            motionGrammar,
+            seedNumber: grainSeed,
           }}
         />
       );
@@ -84,13 +106,15 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
           palette={palette}
           sceneNumber={scene.sceneNumber}
           sceneLabel={scene.label}
-          particleCount={Math.round(28 * styleProfile.energyLevel)}
-          particleIntensity={styleProfile.energyLevel}
+          particleIntensity={motionGrammar.energyLevel}
           seed={scene.id}
+          seedNumber={grainSeed}
+          surface={surface}
+          motionGrammar={motionGrammar}
           showSweep
-          sweepStart={18}
-          cameraScaleFrom={1.06}
-          cameraScaleTo={1.0}
+          sweepStart={Math.round(motionGrammar.timing.enterFrames * 0.85)}
+          cameraPanX={scenePanX}
+          contentInsets={safeZoneInsets}
         >
           <div
             style={{
@@ -109,11 +133,18 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 gap: 20,
               }}
             >
-              <TextReveal delay={2} durationInFrames={16} exitStart={exitStart}>
+              <TextReveal
+                delay={2}
+                durationInFrames={motionGrammar.timing.enterFrames}
+                exitStart={exitStart}
+                exitDuration={motionGrammar.timing.exitFrames}
+                easing={motionGrammar.enterEasing}
+              >
                 <div
                   style={{
                     ...VISUAL_HIERARCHY.eyebrow,
-                    fontSize: layout.isPortrait ? 17 : 15,
+                    fontSize: ramp.eyebrow,
+                    letterSpacing: typographyScale.eyebrowTracking,
                     color: palette.highlight,
                   }}
                 >
@@ -125,21 +156,33 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 text={scene.headline}
                 highlightWords={scene.highlightWords}
                 delay={6}
-                staggerFrames={3}
-                itemDuration={20}
+                staggerFrames={motionGrammar.timing.staggerFrames}
+                itemDuration={motionGrammar.timing.enterFrames}
                 exitStart={exitStart}
-                fontSize={layout.isPortrait ? 84 : 92}
+                exitDuration={motionGrammar.timing.exitFrames}
+                fontSize={Math.round(ramp.hero * 0.84)}
+                lineHeight={typographyScale.headlineLineHeight}
+                letterSpacing={typographyScale.headlineTracking}
+                fontWeight={typographyScale.headlineWeight}
                 color={palette.textPrimary}
                 accentColor={palette.accent}
-                serifHighlight={styleProfile.useSerifHighlight}
-                pattern={styleProfile.preferredStagger}
+                serifHighlight={typographyScale.useSerifHighlight}
+                pattern={motionGrammar.staggerPattern}
+                easing={motionGrammar.enterEasing}
               />
 
               {scene.body ? (
-                <TextReveal delay={18} durationInFrames={16} exitStart={exitStart}>
+                <TextReveal
+                  delay={18}
+                  durationInFrames={motionGrammar.timing.enterFrames}
+                  exitStart={exitStart}
+                  exitDuration={motionGrammar.timing.exitFrames}
+                  easing={motionGrammar.enterEasing}
+                >
                   <div
                     style={{
-                      fontSize: layout.isPortrait ? 26 : 24,
+                      fontSize: ramp.body,
+                      lineHeight: typographyScale.bodyLineHeight,
                       color: palette.textSecondary,
                     }}
                   >
@@ -170,13 +213,15 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
           palette={palette}
           sceneNumber={scene.sceneNumber}
           sceneLabel={scene.label}
-          particleCount={Math.round(18 * styleProfile.energyLevel + 8)}
-          particleIntensity={Math.max(0.35, styleProfile.energyLevel)}
+          particleIntensity={Math.max(0.32, motionGrammar.energyLevel)}
           seed={scene.id}
+          seedNumber={grainSeed}
+          surface={surface}
+          motionGrammar={motionGrammar}
           showSweep={scene.archetype === "editorial-lookbook"}
-          sweepStart={26}
-          cameraScaleFrom={1.03}
-          cameraScaleTo={1.0}
+          sweepStart={24}
+          cameraPanX={scenePanX}
+          contentInsets={safeZoneInsets}
         >
           <div
             style={{
@@ -206,12 +251,13 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 subtitle={scene.body}
                 delay={4}
                 exitStart={exitStart}
-                titleSize={layout.isPortrait ? 68 : 76}
-                subtitleSize={layout.isPortrait ? 24 : 23}
+                titleSize={ramp.headline}
+                subtitleSize={ramp.body}
+                eyebrowSize={ramp.eyebrow}
                 accentColor={palette.accent}
                 color={palette.textPrimary}
                 subtitleColor={palette.textSecondary}
-                serifHighlight={styleProfile.useSerifHighlight}
+                serifHighlight={typographyScale.useSerifHighlight}
               />
 
               {scene.lowerThird ? (
@@ -235,7 +281,7 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
             {activeAsset ? (
               <div
                 style={{
-                  flex: layout.isPortrait ? "0 0 auto" : "0 0 auto",
+                  flex: "0 0 auto",
                   width: layout.isPortrait ? "78%" : "auto",
                   display: "flex",
                   justifyContent: "center",
@@ -262,11 +308,13 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
           palette={palette}
           sceneNumber={scene.sceneNumber}
           sceneLabel={scene.label}
-          particleCount={22}
-          particleIntensity={styleProfile.energyLevel}
+          particleIntensity={motionGrammar.energyLevel}
           seed={scene.id}
-          cameraScaleFrom={1.02}
-          cameraScaleTo={1.0}
+          seedNumber={grainSeed}
+          surface={surface}
+          motionGrammar={motionGrammar}
+          cameraPanX={scenePanX}
+          contentInsets={safeZoneInsets}
         >
           <div
             style={{
@@ -292,12 +340,13 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 subtitle={scene.body}
                 delay={4}
                 exitStart={exitStart}
-                titleSize={layout.isPortrait ? 70 : 78}
-                subtitleSize={layout.isPortrait ? 22 : 22}
+                titleSize={ramp.headline}
+                subtitleSize={ramp.body}
+                eyebrowSize={ramp.eyebrow}
                 accentColor={palette.accent}
                 color={palette.textPrimary}
                 subtitleColor={palette.textSecondary}
-                serifHighlight={styleProfile.useSerifHighlight}
+                serifHighlight={typographyScale.useSerifHighlight}
               />
 
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 28 }}>
@@ -309,6 +358,7 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                     decimals={scene.metric.decimals}
                     label={scene.metric.label}
                     delay={20}
+                    easing={motionGrammar.enterEasing}
                     fontSize={layout.isPortrait ? 48 : 54}
                     color={palette.textPrimary}
                     accentColor={palette.accent}
@@ -341,7 +391,7 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 accentColor={palette.accent}
                 highlightColor={palette.highlight}
                 surfaceColor={palette.surfaceGlass}
-                intensity={styleProfile.energyLevel}
+                intensity={motionGrammar.energyLevel}
                 isCompact={layout.isPortrait}
                 width={layout.isPortrait ? "100%" : 700}
               />
@@ -356,13 +406,15 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
           palette={palette}
           sceneNumber={scene.sceneNumber}
           sceneLabel={scene.label}
-          particleCount={24}
-          particleIntensity={styleProfile.energyLevel}
+          particleIntensity={motionGrammar.energyLevel}
           seed={scene.id}
+          seedNumber={grainSeed}
+          surface={surface}
+          motionGrammar={motionGrammar}
           showSweep
           sweepStart={20}
-          cameraScaleFrom={1.03}
-          cameraScaleTo={1.0}
+          cameraPanX={scenePanX}
+          contentInsets={safeZoneInsets}
         >
           <div
             style={{
@@ -383,11 +435,17 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 gap: 22,
               }}
             >
-              <TextReveal delay={2} durationInFrames={16} exitStart={exitStart}>
+              <TextReveal
+                delay={2}
+                durationInFrames={motionGrammar.timing.enterFrames}
+                exitStart={exitStart}
+                easing={motionGrammar.enterEasing}
+              >
                 <div
                   style={{
                     ...VISUAL_HIERARCHY.eyebrow,
-                    fontSize: layout.isPortrait ? 17 : 15,
+                    fontSize: ramp.eyebrow,
+                    letterSpacing: typographyScale.eyebrowTracking,
                     color: palette.highlight,
                   }}
                 >
@@ -403,7 +461,8 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                   decimals={scene.metric.decimals}
                   label={scene.metric.label}
                   delay={8}
-                  durationInFrames={32}
+                  durationInFrames={Math.round(30 * motionGrammar.timing.tempoMultiplier)}
+                  easing={motionGrammar.enterEasing}
                   fontSize={layout.isPortrait ? 96 : 112}
                   color={palette.textPrimary}
                   accentColor={palette.accent}
@@ -418,13 +477,13 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 subtitle={scene.body}
                 delay={14}
                 exitStart={exitStart}
-                titleSize={layout.isPortrait ? 52 : 58}
-                subtitleSize={layout.isPortrait ? 22 : 22}
+                titleSize={Math.round(ramp.headline * 0.8)}
+                subtitleSize={ramp.body}
                 align={layout.isPortrait ? "center" : "left"}
                 accentColor={palette.accent}
                 color={palette.textPrimary}
                 subtitleColor={palette.textSecondary}
-                serifHighlight={styleProfile.useSerifHighlight}
+                serifHighlight={typographyScale.useSerifHighlight}
                 showRule={false}
               />
             </div>
@@ -450,13 +509,15 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
           palette={palette}
           sceneNumber={scene.sceneNumber}
           sceneLabel={scene.label}
-          particleCount={20}
-          particleIntensity={styleProfile.energyLevel * 0.85}
+          particleIntensity={motionGrammar.energyLevel * 0.85}
           seed={scene.id}
+          seedNumber={grainSeed}
+          surface={surface}
+          motionGrammar={motionGrammar}
           showSweep
           sweepStart={36}
-          cameraScaleFrom={1.0}
-          cameraScaleTo={1.024}
+          cameraPanX={scenePanX}
+          contentInsets={safeZoneInsets}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: layout.isPortrait ? 34 : 42 }}>
             <div
@@ -475,12 +536,13 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 subtitle={scene.body}
                 delay={4}
                 exitStart={exitStart}
-                titleSize={layout.isPortrait ? 64 : 72}
-                subtitleSize={layout.isPortrait ? 22 : 21}
+                titleSize={Math.round(ramp.headline * 0.96)}
+                subtitleSize={ramp.body}
+                eyebrowSize={ramp.eyebrow}
                 accentColor={palette.accent}
                 color={palette.textPrimary}
                 subtitleColor={palette.textSecondary}
-                serifHighlight={styleProfile.useSerifHighlight}
+                serifHighlight={typographyScale.useSerifHighlight}
                 maxWidth={layout.isPortrait ? "100%" : 940}
               />
 
@@ -494,7 +556,8 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                       suffix={metric.suffix}
                       decimals={metric.decimals}
                       label={metric.label}
-                      delay={16 + idx * 7}
+                      delay={16 + idx * motionGrammar.timing.staggerFrames * 2}
+                      easing={motionGrammar.enterEasing}
                       fontSize={layout.isPortrait ? 46 : 52}
                       color={palette.textPrimary}
                       accentColor={idx === 0 ? palette.accent : palette.highlight}
@@ -510,7 +573,7 @@ export const CreativeSceneAdapter: React.FC<CreativeSceneAdapterProps> = ({
                 items={scene.cards}
                 columns={layout.isPortrait ? 1 : 3}
                 delay={20}
-                staggerFrames={7}
+                staggerFrames={motionGrammar.timing.staggerFrames + 3}
                 accentColor={palette.accent}
                 highlightColor={palette.highlight}
                 surfaceColor={palette.surfaceGlass}

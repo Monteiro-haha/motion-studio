@@ -8,7 +8,10 @@ export type StudioTransitionKind =
   | "slide-left"
   | "slide-up"
   | "fade"
-  | "wipe-right";
+  | "wipe-right"
+  | "whip-pan"
+  | "zoom-through"
+  | "match-cut";
 
 export interface StudioTransitionConfig {
   kind: StudioTransitionKind;

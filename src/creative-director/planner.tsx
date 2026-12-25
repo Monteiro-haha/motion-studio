@@ -42,6 +42,7 @@ export const planCreativeScenes = (
         palette={palette}
         styleProfile={plan.style}
         assets={assets}
+        seed={plan.seed}
       />
     ),
     transitionAfter: scene.transitionAfter

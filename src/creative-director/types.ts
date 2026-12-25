@@ -1,5 +1,11 @@
 import type { AssetManifest, AssetSlotId } from "../assets";
 import type { MotionEasingName, MotionSpringPreset, StaggerPattern, StudioTransitionKind } from "../engine";
+import type {
+  MotionGrammar,
+  MotionGrammarId,
+  SurfaceProfile,
+  TypographyScaleProfile,
+} from "../styles/artDirection.types";
 import type { StudioPalette } from "../styles/designSystem";
 
 export type BusinessCategory =
@@ -77,6 +83,9 @@ export interface CreativeStyleProfile {
   readonly label: string;
   readonly description: string;
   readonly palette: StudioPalette;
+  readonly motionGrammar: MotionGrammar;
+  readonly surface: SurfaceProfile;
+  readonly typographyScale: TypographyScaleProfile;
   readonly useSerifHighlight: boolean;
   readonly headlineTracking: string;
   readonly headlineWeight: number;
@@ -158,6 +167,9 @@ export interface CreativeDirectionReport {
   readonly businessCategory: BusinessCategory;
   readonly styleId: CreativeStyleId;
   readonly styleLabel: string;
+  readonly motionGrammarId: MotionGrammarId;
+  readonly surfaceId: string;
+  readonly typographyScaleId: string;
   readonly targetAspectRatio: "16:9" | "9:16";
   readonly creativeConcept: string;
   readonly advertisingAngle: string;
@@ -170,6 +182,8 @@ export interface CreativeDirectionReport {
 }
 
 export interface CreativePlan {
+  readonly seedKey: string;
+  readonly seed: number;
   readonly brief: CampaignBrief;
   readonly style: CreativeStyleProfile;
   readonly palette: StudioPalette;

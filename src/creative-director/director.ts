@@ -1,6 +1,10 @@
-import { computeSeriesDuration } from "../engine";
+import { computeSeriesDuration, hashSeed } from "../engine";
+import { resolveLayout } from "../layout";
 import type { StudioPalette } from "../styles/designSystem";
+import { getTransitionFamilyForCategory } from "../transitions";
 import { FORMAT_PRESETS } from "../utils/format";
+import { mapArchetypeToNarrativeRole } from "./narrativeArcs";
+import { computePacedTiming } from "./pacingEngine";
 import { CATEGORY_PLAYBOOKS, inferBusinessCategory } from "./playbooks";
 import { CREATIVE_STYLES, resolveStyleFromReferences } from "./styles";
 import type {
@@ -15,6 +19,7 @@ import type {
   StoryboardScene,
   TargetPlatform,
 } from "./types";
+import { enforceVisualVariety } from "./varietyGuard";
 
 const FPS = 30;
 
@@ -50,21 +55,8 @@ const estimateSceneFrames = (
   wordCount: number,
   style: CreativeStyleProfile,
 ): number => {
-  const baseByArchetype: Record<StoryboardArchetype, number> = {
-    "opening-hook": 114,
-    "visual-desire": 118,
-    "editorial-lookbook": 146,
-    "product-hero": 152,
-    "story-proof": 132,
-    "benefits-grid": 144,
-    "offer-spotlight": 122,
-    "cta-finale": 120,
-  };
-
-  // Ajusta duração pela densidade real de texto (velocidade de leitura legível em mobile).
-  const readingBonus = Math.min(44, Math.max(0, (wordCount - 6) * 3.2));
-  const raw = (baseByArchetype[archetype] + readingBonus) * style.tempoMultiplier;
-  return Math.max(96, Math.min(200, Math.round(raw)));
+  const role = mapArchetypeToNarrativeRole(archetype);
+  return computePacedTiming(role, wordCount, style.motionGrammar.timing.tempoMultiplier, FPS).durationInFrames;
 };
 
 const splitFeatureCard = (raw: string, index: number): StoryboardCard => {
@@ -401,7 +393,59 @@ const buildStoryboard = (
     }
   });
 
-  return scenes;
+  const targetIsPortrait = resolveAspectRatio(brief.targetPlatform, brief.aspectRatioOverride) === "9:16";
+  const w = targetIsPortrait ? 1080 : 1920;
+  const h = targetIsPortrait ? 1920 : 1080;
+  const transitionFamily = getTransitionFamilyForCategory(category);
+
+  const rawSignatures = scenes.map((scene, idx) => {
+    const roleMap = {
+      "opening-hook": "hook",
+      "visual-desire": "visual-desire",
+      "editorial-lookbook": "lookbook",
+      "product-hero": "product-hero",
+      "story-proof": "story-proof",
+      "benefits-grid": "benefits",
+      "offer-spotlight": "offer",
+      "cta-finale": "cta",
+    } as const;
+    const layoutRes = resolveLayout({
+      width: w,
+      height: h,
+      role: roleMap[scene.archetype],
+      wordCount: `${scene.headline} ${scene.body ?? ""}`.split(/\s+/).length,
+      hasMedia: Boolean(scene.assetSlot),
+      platformHint: brief.targetPlatform,
+    });
+    return {
+      id: scene.id,
+      layout: layoutRes.archetype,
+      camera: (["push-in", "pan-left", "pull-out", "pan-right"] as const)[idx % 4],
+      transitionAfter:
+        idx < scenes.length - 1
+          ? transitionFamily[idx % transitionFamily.length]
+          : undefined,
+    };
+  });
+
+  const guarded = enforceVisualVariety(rawSignatures, undefined, transitionFamily);
+
+  return scenes.map((scene, idx) => {
+    const nextTransition = guarded.scenes[idx].transitionAfter;
+    if (!nextTransition || !scene.transitionAfter) return scene;
+    return {
+      ...scene,
+      transitionAfter: {
+        ...scene.transitionAfter,
+        kind: nextTransition,
+        rationale: buildTransitionRationale(
+          scene.archetype,
+          scenes[idx + 1]?.archetype ?? "cta-finale",
+          nextTransition,
+        ),
+      },
+    };
+  });
 };
 
 /**
@@ -443,27 +487,36 @@ export class DeterministicCreativeDirector implements CreativeDirectorProvider {
         `[${scene.sceneNumber} · ${scene.label}] ${scene.headline}${scene.body ? ` — ${scene.body}` : ""}${scene.ctaButtonLabel ? ` → CTA: ${scene.ctaButtonLabel}` : ""}`,
     );
 
+    const seedKey = `${brief.brandName.trim().toLowerCase()}:${brief.productName.trim().toLowerCase()}:${businessCategory}:${style.id}:${targetAspectRatio}`;
+    const seed = hashSeed(seedKey);
+
     const direction: CreativeDirectionReport = {
       engineKind: this.kind,
       businessCategory,
       styleId: style.id,
       styleLabel: style.label,
+      motionGrammarId: style.motionGrammar.id,
+      surfaceId: style.surface.id,
+      typographyScaleId: style.typographyScale.id,
       targetAspectRatio,
       creativeConcept: playbook.conceptTemplate(brief),
       advertisingAngle: playbook.advertisingAngle,
       openingHook: hook.headline,
       fullScript,
-      visualDirection: `${playbook.visualDirection} Estilo selecionado: ${style.label} — ${style.compositionRule}`,
-      rhythmAndIntensity: `${playbook.rhythmNote} Tempo ×${style.tempoMultiplier.toFixed(2)} · Energia ${Math.round(style.energyLevel * 100)}%.`,
+      visualDirection: `${playbook.visualDirection} Estilo: ${style.label} — Superfície: ${style.surface.label} — ${style.compositionRule}`,
+      rhythmAndIntensity: `${playbook.rhythmNote} Gramática: ${style.motionGrammar.label} · Tempo ×${style.motionGrammar.timing.tempoMultiplier.toFixed(2)} · Energia ${Math.round(style.motionGrammar.energyLevel * 100)}%.`,
       animationRecommendations: [
         ...playbook.animationRecommendations,
-        `Easing principal: ${style.preferredEasing} · Spring: ${style.preferredSpring} · Stagger: ${style.preferredStagger}.`,
-        style.typographyRule,
+        `Física: ${style.motionGrammar.physicalCharacter}`,
+        `Easing: ${style.motionGrammar.enterEasing} / ${style.motionGrammar.exitEasing} · Spring: ${style.motionGrammar.springPreset} · Stagger: ${style.motionGrammar.staggerPattern} · Overshoot: ${style.motionGrammar.allowOvershoot ? "sim" : "não"}.`,
+        `Escala tipográfica: ${style.typographyScale.label} (razão ${style.typographyScale.modularRatio}).`,
       ],
       ctaStrategy: `Encerramento direto com botão "${brief.ctaLabel}"${brief.ctaUrl ? ` apontando para ${brief.ctaUrl}` : ""}${brief.offer?.priceText ? ` reforçando ${brief.offer.priceText}` : ""}.`,
     };
 
     return {
+      seedKey,
+      seed,
       brief,
       style,
       palette,

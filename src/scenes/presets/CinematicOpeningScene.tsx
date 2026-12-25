@@ -5,6 +5,8 @@ import { getLayoutMetrics, VISUAL_HIERARCHY } from "../../styles/designSystem";
 import { SceneWrapper } from "../SceneWrapper";
 import type { SceneRenderProps } from "../types";
 
+import type { MotionGrammar, SurfaceProfile } from "../../styles/artDirection.types";
+
 export interface CinematicOpeningContent {
   brandName: string;
   eyebrow: string;
@@ -12,6 +14,9 @@ export interface CinematicOpeningContent {
   highlightWords: readonly string[];
   tagline: string;
   serifHighlight?: boolean;
+  surface?: SurfaceProfile;
+  motionGrammar?: MotionGrammar;
+  seedNumber?: number;
 }
 
 export const CinematicOpeningScene: React.FC<SceneRenderProps<CinematicOpeningContent>> = ({
@@ -24,7 +29,7 @@ export const CinematicOpeningScene: React.FC<SceneRenderProps<CinematicOpeningCo
   const { width, height } = useVideoConfig();
   const layout = getLayoutMetrics(width, height);
 
-  const exitStart = durationInFrames - 24;
+  const exitStart = durationInFrames - (content.motionGrammar ? content.motionGrammar.timing.exitFrames + 6 : 24);
   const lineScale = rangeProgress(frame, 36, 62, "outExpo") * (1 - rangeProgress(frame, exitStart, exitStart + 14, "inQuart"));
 
   return (
@@ -33,8 +38,11 @@ export const CinematicOpeningScene: React.FC<SceneRenderProps<CinematicOpeningCo
       sceneNumber={sceneNumber}
       sceneLabel="ABERTURA"
       particleCount={30}
-      particleIntensity={0.95}
+      particleIntensity={content.motionGrammar ? content.motionGrammar.energyLevel : 0.95}
       seed="opening"
+      seedNumber={content.seedNumber}
+      surface={content.surface}
+      motionGrammar={content.motionGrammar}
       showSweep
       sweepStart={28}
       cameraScaleFrom={1.06}
